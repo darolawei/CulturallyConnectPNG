@@ -7,7 +7,7 @@ Culturally Connect PNG is a student prototype for exploring and preserving oral 
 Use **Node.js 24 LTS**, Git, and Corepack. Run these commands in a terminal:
 
 ```sh
-git clone --branch sebastien-preview https://github.com/darolawei/CulturallyConnectPNG.git
+git clone https://github.com/darolawei/CulturallyConnectPNG.git
 cd CulturallyConnectPNG
 corepack pnpm install --frozen-lockfile
 corepack pnpm --filter @workspace/culturally-connect-png run build
