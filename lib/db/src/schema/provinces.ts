@@ -2,7 +2,7 @@ import { pgTable, text, integer, real, timestamp, pgEnum } from "drizzle-orm/pg-
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-export const userRoleEnum = pgEnum("user_role", ["contributor", "reviewer", "admin"]);
+export const userRoleEnum = pgEnum("user_role", ["contributor", "reviewer", "admin", "visitor"]);
 export const moderationStatusEnum = pgEnum("moderation_status", ["draft", "pending", "approved", "rejected"]);
 export const rightsStatusEnum = pgEnum("rights_status", ["public_domain", "open_license", "permission_required", "community_owned", "unknown"]);
 export const culturalSensitivityEnum = pgEnum("cultural_sensitivity", ["public", "community_review", "restricted", "sacred"]);
@@ -11,6 +11,7 @@ export const usersTable = pgTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   displayName: text("display_name").notNull(),
+  passwordHash: text("password_hash"),
   role: userRoleEnum("role").notNull().default("contributor"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

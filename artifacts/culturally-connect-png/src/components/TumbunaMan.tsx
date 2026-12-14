@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Send, Loader2, MessageCircle, ChevronDown } from "lucide-react";
-import { authHeaders } from "@/lib/api";
 
 interface Message {
   role: "user" | "assistant";
@@ -37,7 +36,7 @@ export function TumbunaMan({ provinceId, provinceName }: TumbunaManProps) {
     if (conversationId) return conversationId;
     const resp = await fetch(`${BASE_URL}/api/openai/conversations`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: `Tumbuna Man – ${provinceName}` }),
     });
     const data = await resp.json() as { id: number };
@@ -88,7 +87,7 @@ export function TumbunaMan({ provinceId, provinceName }: TumbunaManProps) {
 
       const resp = await fetch(`${BASE_URL}/api/openai/conversations/${convId}/messages`, {
         method: "POST",
-        headers: authHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text, provinceId }),
       });
 

@@ -1,10 +1,12 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import path from "path";
 import { existsSync } from "fs";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { loadSession } from "./lib/auth";
 
 const app: Express = express();
 const writeWindowMs = 60_000;
@@ -38,6 +40,12 @@ app.use("/api", (req, res, next) => {
     next();
     return;
   }
+  const fetchSite = req.get("Sec-Fetch-Site");
+  if ((fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") ||
+      (req.get("Origin") && !req.is("application/json"))) {
+    res.status(403).json({ error: "Use a same-origin JSON request." });
+    return;
+  }
   const key = req.ip || "unknown";
   const now = Date.now();
   const bucket = writeBuckets.get(key);
@@ -54,7 +62,10 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
-app.use("/api", router);
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+}, cookieParser(), loadSession, router);
 
 const frontendDist = path.resolve(process.cwd(), "artifacts/culturally-connect-png/dist/public");
 

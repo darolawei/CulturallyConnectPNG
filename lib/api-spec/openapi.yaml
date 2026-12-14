@@ -19,11 +19,19 @@ tags:
     description: Traditional herbs and medicine
   - name: villages
     description: Village origins and ethnography
+  - name: auth
+    description: Archive accounts and sessions
+  - name: songs
+    description: Traditional songs
+  - name: festivals
+    description: Cultural festivals
 paths:
   /openai/conversations:
     get:
       operationId: listOpenaiConversations
       tags: [openai]
+      security:
+        - archiveSession: []
       summary: List all conversations
       responses:
         "200":
@@ -37,6 +45,8 @@ paths:
     post:
       operationId: createOpenaiConversation
       tags: [openai]
+      security:
+        - archiveSession: []
       summary: Create a new conversation
       requestBody:
         required: true
@@ -55,6 +65,8 @@ paths:
     get:
       operationId: getOpenaiConversation
       tags: [openai]
+      security:
+        - archiveSession: []
       summary: Get conversation with messages
       parameters:
         - name: id
@@ -79,6 +91,8 @@ paths:
     get:
       operationId: listOpenaiMessages
       tags: [openai]
+      security:
+        - archiveSession: []
       summary: List messages in a conversation
       parameters:
         - name: id
@@ -98,6 +112,8 @@ paths:
     post:
       operationId: sendOpenaiMessage
       tags: [openai]
+      security:
+        - archiveSession: []
       summary: Send a text message and receive a streaming text response
       parameters:
         - name: id
@@ -208,6 +224,8 @@ paths:
       operationId: createStory
       tags: [stories]
       summary: Create a new oral history story
+      security:
+        - archiveSession: []
       requestBody:
         required: true
         content:
@@ -221,6 +239,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Story"
+        "403":
+          description: Contributor or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /stories/{id}:
     get:
       operationId: getStory
@@ -263,6 +287,8 @@ paths:
       operationId: createHerb
       tags: [herbs]
       summary: Create a new herb entry
+      security:
+        - archiveSession: []
       requestBody:
         required: true
         content:
@@ -276,6 +302,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Herb"
+        "403":
+          description: Contributor or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /villages:
     get:
       operationId: getVillages
@@ -300,6 +332,8 @@ paths:
       operationId: createVillage
       tags: [villages]
       summary: Create a new village origin entry
+      security:
+        - archiveSession: []
       requestBody:
         required: true
         content:
@@ -313,6 +347,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Village"
+        "403":
+          description: Contributor or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /provinces/{id}/summary:
     get:
       operationId: getProvinceSummary
@@ -331,8 +371,496 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProvinceSummary"
+  /auth/session:
+    get:
+      operationId: getSession
+      tags: [auth]
+      summary: Get the current archive session
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveSession"
+  /auth/guest:
+    post:
+      operationId: enterAsGuest
+      tags: [auth]
+      summary: Start a guest session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveSession"
+  /auth/login:
+    post:
+      operationId: signIn
+      tags: [auth]
+      summary: Sign in to the archive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInInput"
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveSession"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Incorrect credentials or role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/signup:
+    post:
+      operationId: registerAccount
+      tags: [auth]
+      summary: Register a visitor or contributor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterAccountInput"
+      responses:
+        "201":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveSession"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email is already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/logout:
+    post:
+      operationId: signOut
+      tags: [auth]
+      summary: End the current session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveSession"
+  /songs:
+    get:
+      operationId: getSongs
+      tags: [songs]
+      summary: List songs
+      parameters:
+        - name: provinceId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of songs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Song"
+  /festivals:
+    get:
+      operationId: getFestivals
+      tags: [festivals]
+      summary: List festivals
+      parameters:
+        - name: provinceId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of festivals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Festival"
+  /stories/{id}/status:
+    patch:
+      operationId: updateStoryStatus
+      tags: [stories]
+      summary: Set the moderation status of a story
+      security:
+        - archiveSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationStatusInput"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Story"
+        "400":
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Reviewer or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /herbs/{id}/status:
+    patch:
+      operationId: updateHerbStatus
+      tags: [herbs]
+      summary: Set the moderation status of a herb
+      security:
+        - archiveSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationStatusInput"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Herb"
+        "400":
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Reviewer or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /villages/{id}/status:
+    patch:
+      operationId: updateVillageStatus
+      tags: [villages]
+      summary: Set the moderation status of a village
+      security:
+        - archiveSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationStatusInput"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Village"
+        "400":
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Reviewer or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /songs/{id}/status:
+    patch:
+      operationId: updateSongStatus
+      tags: [songs]
+      summary: Set the moderation status of a song
+      security:
+        - archiveSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationStatusInput"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "400":
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Reviewer or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /festivals/{id}/status:
+    patch:
+      operationId: updateFestivalStatus
+      tags: [festivals]
+      summary: Set the moderation status of a festival
+      security:
+        - archiveSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationStatusInput"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Festival"
+        "400":
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Reviewer or admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    archiveSession:
+      type: apiKey
+      in: cookie
+      name: __Host-ccpng-session
+      description: Session cookie issued by the archive over HTTPS
   schemas:
+    ArchiveUser:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [visitor, contributor, reviewer, admin]
+    ArchiveSession:
+      type: object
+      required: [user]
+      properties:
+        user:
+          anyOf:
+            - $ref: "#/components/schemas/ArchiveUser"
+            - type: "null"
+    SignInInput:
+      type: object
+      required: [email, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        role:
+          type: string
+          enum: [visitor, contributor, reviewer, admin]
+    RegisterAccountInput:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 15
+          maxLength: 128
+        role:
+          type: string
+          enum: [visitor, contributor]
+    ModerationStatus:
+      type: string
+      enum: [draft, pending, approved, rejected]
+    UpdateModerationStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
+    Song:
+      type: object
+      required: [id, provinceId, title, description, status]
+      properties:
+        id:
+          type: string
+        provinceId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        performer:
+          type: [string, "null"]
+        language:
+          type: [string, "null"]
+        audioUrl:
+          type: [string, "null"]
+        lyrics:
+          type: [string, "null"]
+        tags:
+          type: [array, "null"]
+          items:
+            type: string
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
+    Festival:
+      type: object
+      required: [id, provinceId, name, description, status]
+      properties:
+        id:
+          type: string
+        provinceId:
+          type: string
+        name:
+          type: string
+        month:
+          type: [string, "null"]
+        description:
+          type: string
+        location:
+          type: [string, "null"]
+        tags:
+          type: [array, "null"]
+          items:
+            type: string
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
     HealthStatus:
       type: object
       properties:
@@ -403,7 +931,10 @@ components:
           type: array
           items:
             type: string
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
       required:
+        - status
         - id
         - provinceId
         - title
@@ -433,7 +964,10 @@ components:
           type: string
         imageUrl:
           type: string
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
       required:
+        - status
         - id
         - provinceId
         - name
@@ -465,7 +999,10 @@ components:
           type: array
           items:
             type: string
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
       required:
+        - status
         - id
         - provinceId
         - name

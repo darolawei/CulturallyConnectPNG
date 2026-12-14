@@ -102,6 +102,8 @@ Then Render starts:
 pnpm run start
 ```
 
+The schema setup applies the authentication migration to the existing database. Provision reviewer and administrator accounts from a trusted terminal using the target database connection and the staff command in [Archive Accounts](SETUP.md#8-archive-accounts). Browser-only accounts need to register again. Serve the production frontend and API on the same HTTPS origin so the session cookie is available to both.
+
 ## 5. After Launch
 
 Open the Render URL. The same domain serves:

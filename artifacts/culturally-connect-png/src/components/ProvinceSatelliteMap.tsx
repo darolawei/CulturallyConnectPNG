@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Satellite, Search, MapPin } from "lucide-react";
+import { ArrowUpRight, MessageCircle, Satellite, Search, MapPin } from "lucide-react";
 import { getProvinceMapLocation, type ProvincePlace } from "@/data/province-locations";
+import pngMap from "@/data/png-map.json";
+import fijiMap from "@/data/fiji-map.json";
 
 declare global {
   interface Window {
     google?: any;
     __ccpngGoogleMapsPromise?: Promise<void>;
     __ccpngInitGoogleMaps?: () => void;
+    gm_authFailure?: () => void;
   }
 }
 
@@ -17,6 +20,12 @@ interface ProvinceSatelliteMapProps {
 }
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+
+function hasUsableGoogleMapsApiKey(key: string | undefined): key is string {
+  if (!key) return false;
+  const normalized = key.trim().toLowerCase();
+  return normalized.length > 0 && normalized !== "your_google_maps_key_here" && normalized !== "google_maps_api_key";
+}
 
 function loadGoogleMaps(): Promise<void> {
   if (window.google?.maps) return Promise.resolve();
@@ -46,6 +55,30 @@ function askTumbunaMan(provinceName: string, place: ProvincePlace) {
   window.dispatchEvent(new CustomEvent("ccpng:ask-tumbuna", { detail: { question } }));
 }
 
+function ProvinceOutline({ provinceId, provinceName }: Pick<ProvinceSatelliteMapProps, "provinceId" | "provinceName">) {
+  const outline = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = outline.current?.getContext("2d");
+    if (!ctx) return;
+    const map = provinceId.startsWith("fji-") ? fijiMap : pngMap;
+    ctx.clearRect(0, 0, 760, 480);
+    const scale = Math.min(730 / map.width, 452 / map.height);
+    ctx.setTransform(scale, 0, 0, scale, (760 - map.width * scale) / 2, (480 - map.height * scale) / 2);
+    ctx.lineJoin = "round";
+    for (const province of map.provinces) {
+      const selected = province.id === provinceId;
+      ctx.fillStyle = selected ? "#f0b677" : "#4d7467";
+      ctx.strokeStyle = selected ? "#ffe0ad" : "#254d49";
+      ctx.lineWidth = selected ? 2.8 : 1.5;
+      const path = new Path2D(province.d);
+      ctx.fill(path);
+      ctx.stroke(path);
+    }
+    ctx.resetTransform();
+  }, [provinceId]);
+  return <canvas ref={outline} width={760} height={480} className="h-full max-h-80 w-full object-contain" role="img" aria-label={`${provinceName} highlighted on the regional map`} />;
+}
+
 export function ProvinceSatelliteMap({ provinceId, provinceName, accentColor = "#C97000" }: ProvinceSatelliteMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -54,6 +87,21 @@ export function ProvinceSatelliteMap({ provinceId, provinceName, accentColor = "
   const [selectedPlace, setSelectedPlace] = useState<ProvincePlace | null>(null);
   const [loadState, setLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const location = getProvinceMapLocation(provinceId);
+  const hasGoogleMapsApiKey = hasUsableGoogleMapsApiKey(GOOGLE_MAPS_API_KEY);
+
+  const satelliteUrl = useMemo(() => {
+    if (!location) return "";
+    const target = selectedPlace ? { lat: selectedPlace.lat, lng: selectedPlace.lng } : location.center;
+    const zoom = selectedPlace ? 14 : Math.max(location.zoom, 8);
+    const params = new URLSearchParams({
+      api: "1",
+      map_action: "map",
+      center: `${target.lat},${target.lng}`,
+      zoom: String(zoom),
+      basemap: "satellite",
+    });
+    return `https://www.google.com/maps/@?${params.toString()}`;
+  }, [location, selectedPlace]);
 
   const groupedPlaces = useMemo(() => {
     const groups = new Map<string, ProvincePlace[]>();
@@ -66,14 +114,23 @@ export function ProvinceSatelliteMap({ provinceId, provinceName, accentColor = "
   }, [location]);
 
   useEffect(() => {
-    if (!location || !mapRef.current || !GOOGLE_MAPS_API_KEY) return;
+    if (!location || !mapRef.current || !hasGoogleMapsApiKey) return;
 
     let cancelled = false;
+    let failed = false;
+    let tileListener: { remove(): void } | undefined;
+    const previousAuthFailure = window.gm_authFailure;
+    function showOutline() {
+      failed = true;
+      if (!cancelled) setLoadState("error");
+    }
+    const timeout = window.setTimeout(showOutline, 6500);
+    window.gm_authFailure = showOutline;
     setLoadState("loading");
 
     loadGoogleMaps()
       .then(() => {
-        if (cancelled || !mapRef.current || !window.google?.maps) return;
+        if (cancelled || failed || !mapRef.current || !window.google?.maps) return;
 
         const map = new window.google.maps.Map(mapRef.current, {
           center: location.center,
@@ -123,49 +180,44 @@ export function ProvinceSatelliteMap({ provinceId, provinceName, accentColor = "
           markersRef.current.push(marker);
         });
 
-        setLoadState("ready");
+        tileListener = window.google.maps.event.addListenerOnce(map, "tilesloaded", () => {
+          if (cancelled || failed) return;
+          window.clearTimeout(timeout);
+          setLoadState("ready");
+        });
       })
-      .catch(() => {
-        if (!cancelled) setLoadState("error");
-      });
+      .catch(showOutline);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      tileListener?.remove();
+      if (window.gm_authFailure === showOutline) window.gm_authFailure = previousAuthFailure;
+      infoWindowRef.current?.close();
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      mapInstanceRef.current = null;
     };
-  }, [accentColor, location, provinceId]);
+  }, [accentColor, hasGoogleMapsApiKey, location, provinceId]);
 
   useEffect(() => {
     if (!mapInstanceRef.current || !selectedPlace) return;
     mapInstanceRef.current.panTo({ lat: selectedPlace.lat, lng: selectedPlace.lng });
     mapInstanceRef.current.setZoom(Math.max(mapInstanceRef.current.getZoom() || 10, 12));
-  }, [selectedPlace]);
+  }, [selectedPlace, loadState]);
 
   if (!location) return null;
 
   return (
     <section className="mb-8 rounded-lg border border-white/10 bg-card/55 backdrop-blur-md shadow-xl overflow-hidden">
       <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="relative min-h-[420px] sm:min-h-[520px] lg:min-h-[560px]">
-          <div ref={mapRef} className="absolute inset-0 bg-black/50" />
-          {!GOOGLE_MAPS_API_KEY && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/70 p-6 text-center">
-              <div className="max-w-md">
-                <Satellite className="mx-auto mb-4 h-10 w-10 text-primary" />
-                <h2 className="font-serif text-2xl text-foreground">Google Satellite Map</h2>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  Add VITE_GOOGLE_MAPS_API_KEY in Render to turn on the live satellite map for {provinceName}.
-                </p>
-              </div>
-            </div>
-          )}
-          {GOOGLE_MAPS_API_KEY && loadState === "loading" && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-sm text-foreground">
-              Loading satellite map...
-            </div>
-          )}
-          {loadState === "error" && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/70 p-6 text-center text-sm text-muted-foreground">
-              Google Maps could not load. Check that the API key is valid and allowed for this website.
+        <div className="relative grid min-h-72 place-items-center bg-[#183d37] sm:min-h-96">
+          <div ref={mapRef} className={`absolute inset-0 ${loadState === "ready" ? "" : "invisible"}`} />
+          {loadState !== "ready" && (
+            <div className="w-full px-4 pb-5 pt-2 sm:px-8">
+              <ProvinceOutline provinceId={provinceId} provinceName={provinceName} />
+              <a href={satelliteUrl} target="_blank" rel="noreferrer" className="mx-auto flex w-fit items-center gap-2 rounded-md border border-white/30 bg-black/20 px-4 py-2 text-sm font-medium text-white hover:bg-black/40">
+                View {selectedPlace?.name ?? provinceName} in satellite view <ArrowUpRight className="h-4 w-4" />
+              </a>
             </div>
           )}
         </div>
@@ -176,9 +228,9 @@ export function ProvinceSatelliteMap({ provinceId, provinceName, accentColor = "
               <Satellite className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <h2 className="font-serif text-xl text-foreground">{provinceName} Satellite View</h2>
+              <h2 className="font-serif text-xl text-foreground">Explore {provinceName}</h2>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Pinch or scroll to zoom, then select a district or village marker.
+                {loadState === "ready" ? "Select a map marker or a place from the list." : "Select a district or village to look up its location."}
               </p>
             </div>
           </div>

@@ -10,12 +10,12 @@ import {
   songsTable,
   festivalsTable,
 } from "@workspace/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import type { UserRole } from "../../lib/auth";
 
 const router: IRouter = Router();
 
-type UserRole = "visitor" | "contributor" | "reviewer" | "admin";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 const TUMBUNA_SYSTEM_PROMPT = `You are Tumbuna Man, a wise and respectful cultural guide for Culturally Connect PNG. You help users understand Papua New Guinea cultural records stored in this application.
@@ -25,12 +25,6 @@ This application is a Papua New Guinea map and cultural archive. Keep answers fo
 Use the provided application knowledge first. Do not invent cultural facts, clan details, medicinal claims, or sacred information. If the provided knowledge does not answer the question, say "Mi no save tumas long dispela" (I do not know much about this) and invite the user to add a verified contribution.
 
 Answer in clear English with occasional Tok Pisin phrases translated in brackets. Be warm, but keep cultural safety strict. For herbs, avoid medical instructions that sound like professional medical advice; describe what the record says and encourage local expert or health-worker guidance.`;
-
-function getActorRole(req: any): UserRole {
-  const role = req.header("x-user-role");
-  if (role === "admin" || role === "reviewer" || role === "contributor") return role;
-  return "visitor";
-}
 
 function canSeePending(role: UserRole): boolean {
   return role === "reviewer" || role === "admin";
@@ -255,10 +249,21 @@ async function buildKnowledgeContext({
   return context;
 }
 
+router.use("/openai/conversations", (req, res, next) => {
+  const session = req.archiveSession;
+  if (!session) {
+    res.status(401).json({ error: "Enter the archive to start a conversation." });
+    return;
+  }
+  res.locals.conversationOwner = session.user?.id ?? session.tokenHash;
+  next();
+});
+
 router.get("/openai/conversations", async (_req, res) => {
   const convos = await db
     .select()
     .from(conversations)
+    .where(eq(conversations.ownerId, res.locals.conversationOwner))
     .orderBy(asc(conversations.createdAt));
   res.json(
     convos.map((c) => ({
@@ -273,7 +278,7 @@ router.post("/openai/conversations", async (req, res) => {
   const { title } = req.body as { title: string };
   const [convo] = await db
     .insert(conversations)
-    .values({ title: title || "New Conversation" })
+    .values({ title: title || "New Conversation", ownerId: res.locals.conversationOwner })
     .returning();
   res.status(201).json({
     id: convo.id,
@@ -287,7 +292,7 @@ router.get("/openai/conversations/:id", async (req, res) => {
   const [convo] = await db
     .select()
     .from(conversations)
-    .where(eq(conversations.id, id));
+    .where(and(eq(conversations.id, id), eq(conversations.ownerId, res.locals.conversationOwner)));
 
   if (!convo) {
     res.status(404).json({ error: "Conversation not found" });
@@ -316,6 +321,12 @@ router.get("/openai/conversations/:id", async (req, res) => {
 
 router.get("/openai/conversations/:id/messages", async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const [convo] = await db.select({ id: conversations.id }).from(conversations)
+    .where(and(eq(conversations.id, id), eq(conversations.ownerId, res.locals.conversationOwner)));
+  if (!convo) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
   const msgs = await db
     .select()
     .from(messages)
@@ -342,7 +353,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
   const [convo] = await db
     .select()
     .from(conversations)
-    .where(eq(conversations.id, conversationId));
+    .where(and(eq(conversations.id, conversationId), eq(conversations.ownerId, res.locals.conversationOwner)));
 
   if (!convo) {
     res.status(404).json({ error: "Conversation not found" });
@@ -361,7 +372,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     .where(eq(messages.conversationId, conversationId))
     .orderBy(asc(messages.createdAt));
 
-  const role = getActorRole(req);
+  const role = req.archiveSession?.user?.role ?? "visitor";
   const knowledgeContext = await buildKnowledgeContext({ provinceId, question: content, role });
   const systemPrompt = TUMBUNA_SYSTEM_PROMPT + knowledgeContext;
 
@@ -371,7 +382,6 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
   }));
 
   res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
   let fullResponse = "";

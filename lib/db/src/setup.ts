@@ -4,6 +4,7 @@ const statements = [
   `DO $$ BEGIN
     CREATE TYPE user_role AS ENUM ('contributor', 'reviewer', 'admin');
   EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+  `ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'visitor';`,
   `DO $$ BEGIN
     CREATE TYPE moderation_status AS ENUM ('draft', 'pending', 'approved', 'rejected');
   EXCEPTION WHEN duplicate_object THEN null; END $$;`,
@@ -21,6 +22,13 @@ const statements = [
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp NOT NULL DEFAULT now()
   );`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash text;`,
+  `CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash text PRIMARY KEY,
+    user_id text REFERENCES users(id) ON DELETE CASCADE,
+    expires_at timestamp with time zone NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS auth_sessions_expires_at_idx ON auth_sessions (expires_at);`,
   `CREATE TABLE IF NOT EXISTS provinces (
     id text PRIMARY KEY,
     name text NOT NULL,
@@ -169,6 +177,7 @@ const statements = [
     content text NOT NULL,
     created_at timestamp with time zone NOT NULL DEFAULT now()
   );`,
+  `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS owner_id text;`,
 ];
 
 try {

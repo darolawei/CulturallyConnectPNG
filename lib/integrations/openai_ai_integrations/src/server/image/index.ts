@@ -1,2 +1,1 @@
-export { registerImageRoutes } from "./routes";
-export { openai, generateImageBuffer, editImages } from "./client";
+export * from "../../../../integrations-openai-ai-server/integrations-openai-ai-server/src/image/index";

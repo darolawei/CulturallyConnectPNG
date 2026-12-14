@@ -1,0 +1,16 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "declarationMap": true,
+    "emitDeclarationOnly": true,
+    "lib": ["dom", "es2022"],
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../integrations-openai-ai-server/integrations-openai-ai-server" },
+    { "path": "../../integrations-openai-ai-react" }
+  ]
+}

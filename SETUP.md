@@ -56,9 +56,6 @@ Create a file called `.env` in the **project root** (same folder as `pnpm-worksp
 # PostgreSQL connection string — adjust host/user/password if needed
 DATABASE_URL=postgresql://ccpng:ccpng123@localhost:5432/culturally_connect_png
 
-# Express session secret — change to any long random string before going live
-SESSION_SECRET=change-me-to-something-long-and-random
-
 # OpenAI key — optional, only needed for voice transcription (Whisper)
 # Without it, the app still works; voice recording will show an error,
 # but stories can be typed manually.
@@ -85,7 +82,8 @@ This installs all packages for every workspace at once.
 ## 5. Push the Database Schema
 
 ```bash
-pnpm --filter @workspace/db run push
+pnpm --filter @workspace/db run setup
+pnpm --filter @workspace/db run seed
 ```
 
 Creates all tables (provinces, stories, herbs, villages, conversations, messages) and seeds all 22 province rows with their names, capitals, regions, languages, populations, and flag colours.
@@ -152,14 +150,17 @@ Create a **Compound** configuration:
 
 ---
 
-## 8. Default Login
+## 8. Archive Accounts
 
-| Field | Value |
-|-------|-------|
-| Elder / Scholar ID | `admin` |
-| Secret Word | `admin123` |
+Visitors can continue as guests. Visitors and contributors can also register on the sign-in page. Anyone who previously registered in a browser needs to register again to get a database-backed account.
 
-To change credentials: `artifacts/api-server/src/routes/auth.ts`
+Set `STAFF_ROLE` to `admin` or `reviewer` and provide `STAFF_EMAIL`, `STAFF_NAME`, and `STAFF_PASSWORD` in the environment of a trusted terminal connected to the target database. Use a unique password of at least 15 characters. Then run:
+
+```bash
+pnpm --filter @workspace/db run auth:staff
+```
+
+Use the same command with the same email and role to reset a staff password and revoke their sessions. Clear `STAFF_PASSWORD` from the terminal environment after use.
 
 ---
 

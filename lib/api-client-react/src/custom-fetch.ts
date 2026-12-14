@@ -358,22 +358,6 @@ export async function customFetch<T = unknown>(
     }
   }
 
-  if (typeof window !== "undefined") {
-    try {
-      const session = JSON.parse(window.localStorage.getItem("ccpng.session") || "null") as
-        | { id?: string; role?: string }
-        | null;
-      if (session?.role && session.role !== "visitor" && !headers.has("x-user-role")) {
-        headers.set("x-user-role", session.role);
-      }
-      if (session?.id && !headers.has("x-user-id")) {
-        headers.set("x-user-id", session.id);
-      }
-    } catch {
-      // Ignore malformed local sessions and proceed as a public request.
-    }
-  }
-
   const requestInfo = { method, url: resolveUrl(input) };
 
   const response = await fetch(input, { ...init, method, headers });

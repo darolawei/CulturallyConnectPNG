@@ -9,23 +9,23 @@ const actors: Array<{
   title: string;
   access: string;
   icon: LucideIcon;
-  demo: string;
 }> = [
-  { role: "visitor", title: "Visitor", access: "Walk through provinces, stories, herbs, villages, songs, and festivals.", icon: Users, demo: "visitor@ccpng.test / visitor123" },
-  { role: "contributor", title: "Contributor", access: "Share community knowledge so it can be reviewed and preserved.", icon: UserPlus, demo: "contributor@ccpng.test / contributor123" },
-  { role: "reviewer", title: "Reviewer", access: "Check submitted records with care before they become public.", icon: CheckCircle2, demo: "reviewer@ccpng.test / reviewer123" },
-  { role: "admin", title: "Admin", access: "Protect the archive, manage access, and maintain province media.", icon: ShieldCheck, demo: "admin@ccpng.test / admin123" },
+  { role: "visitor", title: "Visitor", access: "Walk through provinces, stories, herbs, villages, songs, and festivals.", icon: Users },
+  { role: "contributor", title: "Contributor", access: "Share community knowledge so it can be reviewed and preserved.", icon: UserPlus },
+  { role: "reviewer", title: "Reviewer", access: "Check submitted records with care before they become public.", icon: CheckCircle2 },
+  { role: "admin", title: "Admin", access: "Protect the archive, manage access, and maintain province media.", icon: ShieldCheck },
 ];
 
 export default function Login() {
   const [, setLocation] = useLocation();
-  const { login, signup } = useAuth();
+  const { login, signup, enterAsGuest, loading } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [selectedRole, setSelectedRole] = useState<UserRole>("visitor");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("visitor@ccpng.test");
-  const [password, setPassword] = useState("visitor123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedActor = actors.find((actor) => actor.role === selectedRole) || actors[0];
   const canSignup = selectedRole === "visitor" || selectedRole === "contributor";
@@ -33,30 +33,26 @@ export default function Login() {
   const selectRole = (role: UserRole) => {
     setSelectedRole(role);
     setError("");
-    const actor = actors.find((item) => item.role === role);
-    const [demoEmail, demoPassword] = actor?.demo.split(" / ") || ["", ""];
-    setEmail(demoEmail);
-    setPassword(demoPassword);
+    setPassword("");
     if (role === "reviewer" || role === "admin") {
       setMode("login");
     }
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const authenticate = async (guest = false) => {
+    setSubmitting(true);
     setError("");
-
-    const result =
-      mode === "signup"
-        ? signup({ role: selectedRole as "visitor" | "contributor", name, email, password })
-        : login(selectedRole, email, password);
-
-    if (!result.ok) {
-      setError(result.message || "Access denied.");
-      return;
+    try {
+      const user = guest ? await enterAsGuest()
+        : mode === "signup" && (selectedRole === "visitor" || selectedRole === "contributor")
+          ? await signup({ role: selectedRole, name, email: email.trim(), password })
+          : await login(selectedRole, email.trim(), password);
+      setLocation(getRoleHome(user.role), { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Access denied.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setLocation(getRoleHome(selectedRole));
   };
 
   return (
@@ -156,7 +152,7 @@ export default function Login() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={(event) => { event.preventDefault(); void authenticate(); }} className="space-y-5">
               {mode === "signup" && (
                 <div className="space-y-2">
                   <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Full Name</label>
@@ -187,6 +183,9 @@ export default function Login() {
                 <input
                   type="password"
                   required
+                  minLength={mode === "signup" ? 15 : undefined}
+                  maxLength={128}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   className="w-full rounded-md border border-white/10 bg-black/40 px-4 py-3 text-foreground placeholder:text-muted-foreground/50 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
@@ -195,19 +194,22 @@ export default function Login() {
               </div>
 
               {error && (
-                <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive-foreground">
+                <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive-foreground">
                   {error}
                 </div>
               )}
 
-              <button type="submit" className="w-full rounded-md bg-primary px-6 py-4 font-serif text-lg font-bold text-primary-foreground transition-colors hover:bg-primary/90">
+              <button type="submit" disabled={loading || submitting} className="w-full rounded-md bg-primary px-6 py-4 font-serif text-lg font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50">
                 {mode === "signup" ? "Join the Archive" : `Enter as ${selectedActor.title}`}
               </button>
             </form>
 
-            <div className="mt-5 rounded-md border border-white/10 bg-black/25 p-3 text-xs leading-5 text-muted-foreground">
-              Demo credentials: <span className="text-foreground">{selectedActor.demo}</span>
-            </div>
+            {selectedRole === "visitor" && mode === "login" && (
+              <button type="button" disabled={loading || submitting} onClick={() => void authenticate(true)}
+                className="mt-4 w-full rounded-md border border-white/20 px-4 py-3 text-sm text-foreground hover:bg-white/10 disabled:opacity-50">
+                Continue as guest
+              </button>
+            )}
           </div>
         </motion.section>
       </div>

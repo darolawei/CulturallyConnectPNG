@@ -1,14 +1,1 @@
-export { registerAudioRoutes } from "./routes";
-export {
-  openai,
-  detectAudioFormat,
-  convertToWav,
-  ensureCompatibleFormat,
-  type AudioFormat,
-  voiceChat,
-  voiceChatStream,
-  textToSpeech,
-  textToSpeechStream,
-  speechToText,
-  speechToTextStream,
-} from "./client";
+export * from "../../../../integrations-openai-ai-server/integrations-openai-ai-server/src/audio/index";

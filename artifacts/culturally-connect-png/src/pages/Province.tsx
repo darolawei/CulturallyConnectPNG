@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useRoute, Link, useLocation } from "wouter";
 import { Layout } from "@/components/Layout";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, BookOpen, Leaf, Home, Mic, MicOff, ChevronRight, Loader2, PenLine, Volume2, CalendarDays, Users, MapPin, Languages } from "lucide-react";
+import { ArrowLeft, BookOpen, Leaf, Home, Mic, MicOff, ChevronRight, Loader2, PenLine, Volume2, CalendarDays, Users, MapPin, Languages, Play } from "lucide-react";
 import { 
   useGetProvince, 
   useGetStories, 
@@ -27,6 +27,8 @@ import { useToast } from "@/hooks/use-toast";
 import { TumbunaMan } from "@/components/TumbunaMan";
 import { DancingBackground } from "@/components/DancingBackground";
 import { ProvinceSatelliteMap } from "@/components/ProvinceSatelliteMap";
+import { ProvinceStory } from "@/components/ProvinceStory";
+import { PROVINCE_STORIES } from "@/data/province-stories";
 import { PROVINCE_FESTIVALS, PROVINCE_DANCE } from "@/data/festivals";
 import { useAuth } from "@/lib/auth";
 
@@ -147,6 +149,11 @@ export default function ProvinceDashboard() {
                 <p className="text-base sm:text-lg text-foreground/82 max-w-2xl leading-7" style={{ textShadow: "0 2px 12px rgba(0,0,0,0.72)" }}>
                   {province?.description || "A sacred collection of oral histories, traditional medicines, and village origins."}
                 </p>
+                {PROVINCE_STORIES[provinceId] && (
+                  <a href="#province-story" className="mt-5 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+                    <Play className="h-4 w-4" /> Watch the province story
+                  </a>
+                )}
               </div>
               
               <div className="bg-card/58 backdrop-blur-md p-4 rounded-lg border border-white/10 shadow-xl tapa-border space-y-4">
@@ -250,8 +257,13 @@ export default function ProvinceDashboard() {
             </div>
           </div>
 
+          {PROVINCE_STORIES[provinceId] && (
+            <ProvinceStory key={provinceId} story={PROVINCE_STORIES[provinceId]} />
+          )}
+
           {province && (
             <ProvinceSatelliteMap
+              key={provinceId}
               provinceId={provinceId}
               provinceName={province.name}
               accentColor={province.flagColor || "#C97000"}

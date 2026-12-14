@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import {
   provincesTable,
@@ -13,17 +13,14 @@ import {
 } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import type { UserRole } from "../lib/auth";
 
 const router: IRouter = Router();
-type UserRole = "contributor" | "reviewer" | "admin";
 type ActorContext = { userId: string | null; role: UserRole };
 
-function getActor(req: any): ActorContext {
-  const headerRole = req.header("x-user-role");
-  const role: UserRole =
-    headerRole === "admin" || headerRole === "reviewer" ? headerRole : "contributor";
-  const userId = req.header("x-user-id") || null;
-  return { role, userId };
+function getActor(req: Request): ActorContext {
+  const user = req.archiveSession?.user;
+  return { role: user?.role ?? "visitor", userId: user?.id ?? null };
 }
 
 function canModerate(role: UserRole): boolean {
@@ -34,10 +31,19 @@ function approvedFilterOrNull(status: string | null): boolean {
   return !status || status === "approved";
 }
 
-function requireReviewerOrAdmin(req: any, res: any): ActorContext | null {
+function requireReviewerOrAdmin(req: Request, res: Response): ActorContext | null {
   const actor = getActor(req);
   if (!canModerate(actor.role)) {
     res.status(403).json({ error: "Reviewer or admin role required" });
+    return null;
+  }
+  return actor;
+}
+
+function requireContributorOrAdmin(req: Request, res: Response): ActorContext | null {
+  const actor = getActor(req);
+  if (actor.role !== "contributor" && actor.role !== "admin") {
+    res.status(403).json({ error: "Contributor or admin role required" });
     return null;
   }
   return actor;
@@ -141,7 +147,7 @@ router.get("/stories/:id", async (req, res) => {
     .select()
     .from(storiesTable)
     .where(eq(storiesTable.id, req.params.id));
-  if (!story) {
+  if (!story || (!canModerate(getActor(req).role) && !approvedFilterOrNull(story.status))) {
     res.status(404).json({ error: "Story not found" });
     return;
   }
@@ -149,7 +155,8 @@ router.get("/stories/:id", async (req, res) => {
 });
 
 router.post("/stories", async (req, res) => {
-  const actor = getActor(req);
+  const actor = requireContributorOrAdmin(req, res);
+  if (!actor) return;
   const parsed = insertStorySchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid input" });
@@ -186,7 +193,8 @@ router.get("/herbs", async (req, res) => {
 });
 
 router.post("/herbs", async (req, res) => {
-  const actor = getActor(req);
+  const actor = requireContributorOrAdmin(req, res);
+  if (!actor) return;
   const parsed = insertHerbSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid input" });
@@ -223,7 +231,8 @@ router.get("/villages", async (req, res) => {
 });
 
 router.post("/villages", async (req, res) => {
-  const actor = getActor(req);
+  const actor = requireContributorOrAdmin(req, res);
+  if (!actor) return;
   const parsed = insertVillageSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid input" });
